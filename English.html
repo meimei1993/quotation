@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Avex 黑白報價成本單製作工具</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#e5e5e5;font-family:Arial,'Microsoft JhengHei',sans-serif;color:#000}
+  .toolbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #ddd;padding:10px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .toolbar button,.toolbar select,.toolbar input{padding:7px 10px;border-radius:8px;border:1px solid #cbd5e1;font:inherit}
+  .toolbar button{background:#222;color:white;border:0;font-weight:700;cursor:pointer}
+  .toolbar button.secondary{background:white;color:#000;border:1px solid #333}
+  .page{width:190mm;min-height:277mm;margin:16px auto;background:white;padding:10mm;box-shadow:0 8px 28px rgba(0,0,0,.15);overflow:visible}
+  .header{display:grid;grid-template-columns:1fr 55mm;gap:12px;border-bottom:2px solid #000;padding-bottom:10px}
+  h1{margin:0;color:#000;font-size:24px}
+  .company{font-size:11px;color:#555;line-height:1.5;margin-top:5px}
+  .title{text-align:right}
+  .title h2{margin:0;font-size:30px;letter-spacing:4px}
+  .title div{font-size:12px;color:#555;margin-top:4px}
+  .grid{display:grid;grid-template-columns:1fr 72mm;gap:10px;margin-top:12px}
+  .box{border:1px solid #d1d5db;border-radius:10px;overflow:hidden}
+  .box h3{margin:0;background:#f2f2f2;color:#000;font-size:13px;padding:7px 9px;border-bottom:1px solid #ccc}
+  .fields{display:grid;grid-template-columns:80px 1fr;font-size:12px}
+  .fields div{padding:7px 9px;border-top:1px solid #edf2f7;min-height:29px}
+  .fields div:nth-child(odd){background:#f7f7f7;color:#333;font-weight:700}
+  [contenteditable]{outline:none;border-radius:4px}
+  [contenteditable]:focus,input:focus,textarea:focus{box-shadow:0 0 0 2px rgba(0,0,0,.18)}
+  .terms{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px;font-size:12px}
+  .term{border:1px solid #d1d5db;border-radius:9px;padding:8px;background:#fff}
+  .term b{display:block;color:#333;font-size:11px;margin-bottom:4px}
+  table{width:100%;border-collapse:collapse;margin-top:14px;font-size:12px;table-layout:fixed}
+  th{background:#f2f2f2;color:#000;padding:8px 5px;border:1px solid #000}
+  td{border:1px solid #d1d5db;padding:5px;min-height:31px;vertical-align:top}
+  td input,td textarea{width:100%;border:0;background:transparent;outline:0;font:inherit;resize:none;overflow:hidden;line-height:1.35}
+  .num{text-align:right}
+  .center{text-align:center}
+  .costOnly.hide{display:none!important}
+  .bottom{display:grid;grid-template-columns:1fr 72mm;gap:12px;margin-top:12px;align-items:start}
+  .note{border:1px solid #d1d5db;border-radius:10px;overflow:visible}
+  .note b{display:block;background:#f2f2f2;color:#000;font-size:12px;padding:7px 9px;border-bottom:1px solid #ccc}
+  .note textarea{width:100%;min-height:62px;height:auto;border:0;resize:vertical;padding:9px;font:inherit;outline:0;overflow:hidden;line-height:1.45;white-space:pre-wrap}
+  .totals{border:1px solid #111827;border-radius:10px;overflow:hidden;font-size:12px}
+  .row{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #d1d5db}
+  .row:last-child{border-bottom:0}
+  .row div{padding:8px 10px}
+  .row div:first-child{background:#f7f7f7;color:#000;font-weight:700}
+  .row div:last-child{text-align:right;font-weight:700}
+  .grand div{font-size:15px;color:#111827!important;background:white!important}
+  .costPanel{margin-top:10px;border:1px dashed #333;border-radius:10px;padding:9px;background:#fff;font-size:12px}
+  .costPanel.hide{display:none!important}
+  .costMetrics{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .costMetrics div span{display:block;color:#333;font-size:11px;font-weight:700;margin-bottom:3px}
+  .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28mm;font-size:12px;color:#333}
+  .sign div{border-top:1px solid #111827;text-align:center;padding-top:6px}
+  @media print{
+    body{background:white}
+    .toolbar{display:none}
+    .page{box-shadow:none;margin:0 auto;width:190mm;min-height:277mm;padding:0;overflow:visible}
+    @page{size:A4 portrait;margin:10mm}
+  }
+</style>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<div class="toolbar">
+  <label>文件
+    <select id="docType" onchange="setDocType()">
+      <option value="quotation">報價單</option>
+      <option value="cost">成本單</option>
+    </select>
+  </label>
+  <label>幣別
+    <select id="currency" onchange="recalc()">
+      <option value="NTD">NTD</option>
+      <option value="USD">USD</option>
+      <option value="JPY">JPY</option>
+    </select>
+  </label>
+  <label>匯率
+    <input id="rate" type="number" value="1" step="0.0001" oninput="recalc()" style="width:85px">
+  </label>
+  <label>製作天數/台
+    <input id="days" type="number" value="1" step="0.1" oninput="recalc()" style="width:70px">
+  </label>
+  <button onclick="addRow()">＋新增品項</button>
+  <button class="secondary" onclick="removeRow()">刪除最後一列</button>
+  <button class="secondary" onclick="preparePrint()">存成 PDF</button>
+  <button class="secondary" onclick="exportXlsx()">存成 XLSX</button>
+</div>
+
+<main class="page">
+  <header class="header">
+    <section>
+      <h1 contenteditable="true">Avex-SG Technology Inc.</h1>
+      <div class="company" contenteditable="true">
+        No.38, Jing-Ke 5th Rd., Taichung Precision Machinery Technology Park, Taichung, Taiwan R.O.C.<br>
+        Tel: 886-4-23503000　Fax: 886-4-23503310
+      </div>
+    </section>
+    <section class="title">
+      <h2 id="docTitle">報價單</h2>
+      <div id="docSub">QUOTATION</div>
+    </section>
+  </header>
+
+  <section class="grid">
+    <div class="box">
+      <h3>Customer Information</h3>
+      <div class="fields">
+        <div>Messrs.</div><div contenteditable="true"></div>
+        <div>Subject</div><div contenteditable="true"></div>
+        <div>Remark</div><div contenteditable="true"></div>
+      </div>
+    </div>
+    <div class="box">
+      <h3>Document Information</h3>
+      <div class="fields">
+        <div>Ref No.</div><div contenteditable="true">MUQ202605150001</div>
+        <div>Date</div><div id="date" contenteditable="true"></div>
+        <div>REV</div><div contenteditable="true">0</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="terms">
+    <div class="term"><b>Currency</b><span id="currencyText">NTD</span></div>
+    <div class="term"><b>Shipment</b><span contenteditable="true">FOB Taiwan port</span></div>
+    <div class="term"><b>Payment</b>T/T 30 days after invoice</div>
+    <div class="term"><b>Validity</b>30 days after quoted</div>
+  </section>
+
+  <table>
+    <colgroup id="cols"></colgroup>
+    <thead><tr id="thead"></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+  <section class="bottom">
+    <div class="note">
+      <b>Note</b>
+      <textarea oninput="autoResize(this)"></textarea>
+    </div>
+    <div class="totals">
+      <div class="row"><div>Subtotal</div><div id="subtotal">NT$ 0.00</div></div>
+      <div class="row costOnly"><div>Total Cost</div><div id="totalCost">NT$ 0.00</div></div>
+      <div class="row costOnly"><div>Profit Rate</div><div id="profitRate">0.00%</div></div>
+      <div class="row grand"><div>Total Amount</div><div id="total">NT$ 0.00</div></div>
+    </div>
+  </section>
+
+  <section class="costPanel costOnly">
+    <div class="costMetrics">
+      <div><span>售價折台幣/單台</span><b id="unitSale">NT$ 0.00</b></div>
+      <div><span>利潤折台幣/單台</span><b id="unitProfit">NT$ 0.00</b></div>
+      <div><span>人均產值</span><b id="perSale">NT$ 0.00</b></div>
+      <div><span>人均利潤</span><b id="perProfit">NT$ 0.00</b></div>
+    </div>
+  </section>
+
+  <section class="sign">
+    <div>Prepared by</div>
+    <div>Checked by</div>
+    <div>Approved by</div>
+  </section>
+</main>
+
+<script>
+const sym={NTD:'NT$',USD:'US$',JPY:'¥'};
+
+function n(v){
+  return parseFloat(String(v||'').replace(/,/g,''))||0;
+}
+
+function m(v,twd=false){
+  const c=twd?'NTD':currency.value;
+  const d=c==='JPY'?0:2;
+  return (twd?'NT$':sym[c])+' '+Number(v||0).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+}
+
+function today(){
+  const d=new Date();
+  return d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0');
+}
+
+function isCost(){
+  return docType.value==='cost';
+}
+
+function autoResize(el){
+  if(!el) return;
+  el.style.height='auto';
+  el.style.height=el.scrollHeight+'px';
+}
+
+function autoResizeAll(){
+  document.querySelectorAll('textarea').forEach(autoResize);
+}
+
+function preparePrint(){
+  autoResizeAll();
+  window.print();
+}
+
+function setDocType(){
+  docTitle.textContent=isCost()?'成本單':'報價單';
+  docSub.textContent=isCost()?'COST SHEET':'QUOTATION';
+  document.querySelectorAll('.costOnly').forEach(x=>x.classList.toggle('hide',!isCost()));
+  drawHead();
+  recalc();
+}
+
+function drawHead(){
+  cols.innerHTML=isCost()
+    ? '<col style="width:7%"><col style="width:17%"><col style="width:27%"><col style="width:8%"><col style="width:8%"><col style="width:12%"><col style="width:12%"><col style="width:9%">'
+    : '<col style="width:7%"><col style="width:18%"><col style="width:33%"><col style="width:8%"><col style="width:8%"><col style="width:13%"><col style="width:13%">';
+  thead.innerHTML=isCost()
+    ? '<th>Item</th><th>Part Number</th><th>Description</th><th>Unit</th><th>Qty</th><th>Unit Price</th><th>Cost</th><th>Profit %</th>'
+    : '<th>Item</th><th>Part Number</th><th>Description</th><th>Unit</th><th>Qty</th><th>Unit Price</th><th>Amount</th>';
+  [...tbody.rows].forEach(renderRow);
+}
+
+function safeText(v){
+  return String(v||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+}
+
+function renderRow(r){
+  const vals={};
+  r.querySelectorAll('[data-f]').forEach(e=>vals[e.dataset.f]=e.value);
+  r.innerHTML=isCost()
+    ? '<td class="center no"></td><td><input data-f="part" value="'+safeText(vals.part)+'"></td><td><textarea data-f="desc" oninput="autoResize(this)">'+safeText(vals.desc)+'</textarea></td><td><input data-f="unit" value="'+safeText(vals.unit||'SET')+'"></td><td><input class="num qty" data-f="qty" value="'+safeText(vals.qty)+'" oninput="recalc()"></td><td><input class="num price" data-f="price" value="'+safeText(vals.price)+'" oninput="recalc()"></td><td><input class="num cost" data-f="cost" value="'+safeText(vals.cost)+'" oninput="recalc()"></td><td><input class="num profit" readonly></td>'
+    : '<td class="center no"></td><td><input data-f="part" value="'+safeText(vals.part)+'"></td><td><textarea data-f="desc" oninput="autoResize(this)">'+safeText(vals.desc)+'</textarea></td><td><input data-f="unit" value="'+safeText(vals.unit||'SET')+'"></td><td><input class="num qty" data-f="qty" value="'+safeText(vals.qty)+'" oninput="recalc()"></td><td><input class="num price" data-f="price" value="'+safeText(vals.price)+'" oninput="recalc()"></td><td><input class="num amount" readonly></td>';
+  autoResizeAll();
+}
+
+function addRow(){
+  const r=tbody.insertRow();
+  renderRow(r);
+  recalc();
+}
+
+function removeRow(){
+  if(tbody.rows.length>1) tbody.deleteRow(tbody.rows.length-1);
+  recalc();
+}
+
+function recalc(){
+  currencyText.textContent=currency.value;
+  let sub=0,costTotal=0,unitP=0,unitC=0;
+
+  [...tbody.rows].forEach((r,i)=>{
+    r.querySelector('.no').textContent=i+1;
+    const q=n(r.querySelector('.qty')?.value);
+    const p=n(r.querySelector('.price')?.value);
+    const c=n(r.querySelector('.cost')?.value);
+    sub+=q*p;
+    costTotal+=q*c;
+    unitP+=p;
+    unitC+=c;
+
+    if(r.querySelector('.amount')) r.querySelector('.amount').value=q*p?m(q*p):'';
+    if(r.querySelector('.profit')) r.querySelector('.profit').value=p?(((p-c)/p)*100).toFixed(2)+'%':'';
+  });
+
+  const rt=n(rate.value)||1;
+  const ds=n(days.value)||1;
+
+  subtotal.textContent=m(sub);
+  total.textContent=m(sub);
+  totalCost.textContent=m(costTotal);
+  profitRate.textContent=sub?(((sub-costTotal)/sub)*100).toFixed(2)+'%':'0.00%';
+  unitSale.textContent=m(unitP*rt,true);
+  unitProfit.textContent=m((unitP-unitC)*rt,true);
+  perSale.textContent=m(unitP*rt/ds,true);
+  perProfit.textContent=m((unitP-unitC)*rt/ds,true);
+  autoResizeAll();
+}
+
+
+function textFromEditable(label){
+  const fieldBlocks=[...document.querySelectorAll('.fields')];
+  for(const block of fieldBlocks){
+    const cells=[...block.children];
+    for(let i=0;i<cells.length-1;i+=2){
+      if(cells[i].textContent.trim()===label){
+        return cells[i+1].textContent.trim();
+      }
+    }
+  }
+  return '';
+}
+
+function cellStyle(bold=false, center=false, fill=false){
+  return {
+    font:{name:'Arial',sz:10,bold:bold},
+    alignment:{vertical:'center',horizontal:center?'center':'left',wrapText:true},
+    border:{
+      top:{style:'thin',color:{rgb:'000000'}},
+      bottom:{style:'thin',color:{rgb:'000000'}},
+      left:{style:'thin',color:{rgb:'000000'}},
+      right:{style:'thin',color:{rgb:'000000'}}
+    },
+    fill:fill?{fgColor:{rgb:'F2F2F2'}}:undefined
+  };
+}
+
+function exportXlsx(){
+  if(typeof XLSX==='undefined'){
+    alert('XLSX 匯出套件尚未載入，請確認目前有網路連線。');
+    return;
+  }
+
+  recalc();
+  autoResizeAll();
+
+  const costMode=isCost();
+  const companyName=document.querySelector('h1').textContent.trim();
+  const companyInfo=document.querySelector('.company').innerText.trim();
+  const messrs=textFromEditable('Messrs.');
+  const subject=textFromEditable('Subject');
+  const remark=textFromEditable('Remark');
+  const refNo=textFromEditable('Ref No.');
+  const docDate=textFromEditable('Date');
+  const rev=textFromEditable('REV');
+  const shipment=document.querySelector('.terms .term:nth-child(2) span').textContent.trim();
+  const note=document.querySelector('.note textarea').value.trim();
+
+  const rows=[
+    [companyName,'','','','','','',''],
+    [companyInfo,'','','','','','',''],
+    [costMode?'成本單':'報價單','','','','','','',''],
+    ['Messrs.',messrs,'','','Ref No.',refNo,'',''],
+    ['Subject',subject,'','','Date',docDate,'',''],
+    ['Remark',remark,'','','REV',rev,'',''],
+    ['Currency',currency.value,'Shipment',shipment,'Payment','T/T 30 days after invoice','Validity','30 days after quoted']
+  ];
+
+  rows.push(costMode
+    ? ['Item','Part Number','Description','Unit','Qty','Unit Price','Cost','Profit %']
+    : ['Item','Part Number','Description','Unit','Qty','Unit Price','Amount','']
+  );
+
+  [...tbody.rows].forEach((r,i)=>{
+    const part=r.querySelector('[data-f="part"]')?.value||'';
+    const desc=r.querySelector('[data-f="desc"]')?.value||'';
+    const unit=r.querySelector('[data-f="unit"]')?.value||'';
+    const qty=n(r.querySelector('.qty')?.value);
+    const price=n(r.querySelector('.price')?.value);
+    if(costMode){
+      const cost=n(r.querySelector('.cost')?.value);
+      const profit=price?((price-cost)/price):0;
+      rows.push([i+1,part,desc,unit,qty,price,cost,profit]);
+    }else{
+      rows.push([i+1,part,desc,unit,qty,price,qty*price,'']);
+    }
+  });
+
+  rows.push(['','','','','','Subtotal',subtotal.textContent,'']);
+  if(costMode){
+    rows.push(['','','','','','Total Cost',totalCost.textContent,'']);
+    rows.push(['','','','','','Profit Rate',profitRate.textContent,'']);
+    rows.push(['Exchange Rate',n(rate.value)||1,'Production Days / Unit',n(days.value)||1,'Unit Sale in TWD',unitSale.textContent,'Unit Profit in TWD',unitProfit.textContent]);
+    rows.push(['人均產值',perSale.textContent,'人均利潤',perProfit.textContent,'','','','']);
+  }
+  rows.push(['','','','','','Total Amount',total.textContent,'']);
+  rows.push(['Note',note,'','','','','','']);
+
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols']=[
+    {wch:9},{wch:20},{wch:34},{wch:10},{wch:10},{wch:16},{wch:18},{wch:18}
+  ];
+
+  const lastRow=rows.length-1;
+  ws['!merges']=[
+    {s:{r:0,c:0},e:{r:0,c:7}},
+    {s:{r:1,c:0},e:{r:1,c:7}},
+    {s:{r:2,c:0},e:{r:2,c:7}},
+    {s:{r:lastRow,c:1},e:{r:lastRow,c:7}}
+  ];
+
+  const range=XLSX.utils.decode_range(ws['!ref']);
+  for(let R=range.s.r;R<=range.e.r;R++){
+    for(let C=range.s.c;C<=range.e.c;C++){
+      const ref=XLSX.utils.encode_cell({r:R,c:C});
+      if(!ws[ref]) ws[ref]={t:'s',v:''};
+      const isTitle=R<=2;
+      const isHeader=R===7;
+      ws[ref].s=cellStyle(isTitle||isHeader, isTitle||isHeader, isHeader);
+      if(R===0) ws[ref].s.font={name:'Arial',sz:16,bold:true};
+      if(R===2) ws[ref].s.font={name:'Arial',sz:18,bold:true};
+      if((costMode && C===7 && R>7 && R<lastRow) || (!costMode && C===6 && R>7 && R<lastRow)){
+        ws[ref].s.alignment={vertical:'center',horizontal:'right',wrapText:true};
+      }
+    }
+  }
+
+  // Profit % numeric format
+  if(costMode){
+    for(let R=8;R<8+tbody.rows.length;R++){
+      const ref=XLSX.utils.encode_cell({r:R,c:7});
+      if(ws[ref]) ws[ref].z='0.00%';
+    }
+  }
+
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,costMode?'Cost Sheet':'Quotation');
+
+  const safeDate=(docDate||today()).replace(/[\\/:*?"<>|]/g,'-');
+  const name=(costMode?'CostSheet':'Quotation')+'_'+safeDate+'.xlsx';
+  XLSX.writeFile(wb,name);
+}
+
+date.textContent=today();
+addRow();
+setDocType();
+</script>
+</body>
+</html>
